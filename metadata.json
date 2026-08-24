@@ -1,0 +1,6 @@
+{
+  "name": "SafeAI Guardian",
+  "description": "AI-powered personal safety platform with agentic emergency coordination, guardian dispatch, offline mesh, and Web3 evidence integrity.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

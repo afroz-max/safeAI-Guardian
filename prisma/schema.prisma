@@ -1,0 +1,289 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  GUARDIAN
+  RESPONDER
+  ADMIN
+}
+
+enum Mode {
+  REAL
+  DEMO
+}
+
+enum IncidentStatus {
+  ACTIVE_EMERGENCY
+  HELP_COORDINATING
+  GUARDIAN_ASSIGNED
+  ESCALATING
+  RESOLVED_SAFE
+  CANCELLED
+}
+
+enum ResponseStatus {
+  ACCEPTED
+  DECLINED
+  EN_ROUTE
+  ARRIVED
+}
+
+model User {
+  id                String              @id @default(uuid())
+  name              String
+  email             String?             @unique
+  phone             String              @unique
+  role              Role                @default(USER)
+  avatar            String?
+  isVerified        Boolean             @default(true)
+  language          String              @default("en")
+  mode              Mode                @default(REAL)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  
+  guardianProfile   Guardian?
+  trustedContacts   TrustedContact[]
+  incidents         EmergencyIncident[]
+  gpsTrack          GpsLocation[]
+  notifications     SafetyNotification[]
+}
+
+model Guardian {
+  id                  String             @id @default(uuid())
+  userId              String?            @unique
+  user                User?              @relation(fields: [userId], references: [id])
+  name                String
+  avatar              String
+  phone               String
+  rating              Float              @default(5.0)
+  totalReviews        Int                @default(12)
+  responseTimeMinutes Int                @default(3)
+  completedAssists    Int                @default(18)
+  status              String             @default("available")
+  badge               String             @default("Certified Responder")
+  bio                 String             @default("Verified community safety responder.")
+  lat                 Float
+  lng                 Float
+  isCurrentUser       Boolean            @default(false)
+  web3CredentialHash  String?
+  verifiedAt          DateTime           @default(now())
+  blocked             Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  reviews             GuardianReview[]
+  assignedIncidents   EmergencyIncident[]
+  responses           GuardianResponse[]
+}
+
+model GuardianReview {
+  id               String   @id @default(uuid())
+  guardianId       String
+  guardian         Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  userName         String
+  rating           Float
+  comment          String
+  date             String
+  verifiedIncident Boolean  @default(true)
+  createdAt        DateTime @default(now())
+}
+
+model TrustedContact {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  relation      String
+  phone         String
+  isPriority    Boolean  @default(true)
+  notifiedCount Int      @default(0)
+  avatar        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model SafePlace {
+  id              String   @id @default(uuid())
+  name            String
+  type            String
+  address         String
+  distanceMeters  Float    @default(500)
+  travelMinutes   Int      @default(5)
+  isOpen24x7      Boolean  @default(true)
+  phone           String
+  lat             Float
+  lng             Float
+  verifiedBadge   String   @default("Verified 24/7 Safe Haven")
+  safeRouteNotes  String   @default("Lit path with active security patrols")
+  createdAt       DateTime @default(now())
+}
+
+model EmergencyIncident {
+  id                 String                 @id @default(uuid())
+  userId             String
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode               Mode                   @default(REAL)
+  status             IncidentStatus         @default(ACTIVE_EMERGENCY)
+  userStatement      String
+  urgencyLevel       String                 @default("medium")
+  safetyCategory     String                 @default("General safety concern")
+  aiResponse         String?
+  suggestedActions   String[]               @default([])
+  initialLat         Float
+  initialLng         Float
+  initialAddress     String?
+  currentLat         Float
+  currentLng         Float
+  assignedGuardianId String?
+  assignedGuardian   Guardian?              @relation(fields: [assignedGuardianId], references: [id])
+  blockchainHash     String                 @default("0x0000000000000000000000000000000000000000")
+  reportSummary      String?
+  startedAt          DateTime               @default(now())
+  resolvedAt         DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  timeline           IncidentTimelineEvent[]
+  evidenceList       EvidenceItem[]
+  gpsTrack           GpsLocation[]
+  guardianResponses  GuardianResponse[]
+  relayPackets       EmergencyRelayPacket[]
+  relayEvents        RelayEvent[]
+  notifications      SafetyNotification[]
+}
+
+model GpsLocation {
+  id           String             @id @default(uuid())
+  incidentId   String?
+  incident     EmergencyIncident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  userId       String?
+  user         User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lat          Float
+  lng          Float
+  accuracy     Float              @default(10.0)
+  altitude     Float?
+  speed        Float?
+  heading      Float?
+  address      String?
+  isSimulated  Boolean            @default(false)
+  mode         Mode               @default(REAL)
+  timestamp    DateTime           @default(now())
+}
+
+model IncidentTimelineEvent {
+  id             String            @id @default(uuid())
+  incidentId     String
+  incident       EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  time           String
+  timestamp      DateTime          @default(now())
+  title          String
+  description    String
+  category       String
+  iconName       String            @default("AlertTriangle")
+  blockchainHash String?
+  createdAt      DateTime          @default(now())
+}
+
+model EvidenceItem {
+  id              String            @id @default(uuid())
+  incidentId      String
+  incident        EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  type            String
+  title           String
+  dataUrl         String?
+  previewUrl      String?
+  durationSeconds Int?
+  noteText        String?
+  timestamp       DateTime          @default(now())
+  lat             Float
+  lng             Float
+  sha256Hash      String
+  network         String            @default("Polygon PoS Testnet (Prototype)")
+  blockNumber     Int               @default(4892011)
+  transactionHash String            @default("0x0000000000000000000000000000000000000000")
+  verified        Boolean           @default(true)
+  isSynced        Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+}
+
+model GuardianResponse {
+  id          String            @id @default(uuid())
+  incidentId  String
+  incident    EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  guardianId  String
+  guardian    Guardian          @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  status      ResponseStatus    @default(ACCEPTED)
+  respondedAt DateTime          @default(now())
+  etaMinutes  Int               @default(4)
+  lat         Float?
+  lng         Float?
+}
+
+model EmergencyRelayPacket {
+  id                   String             @id @default(uuid())
+  incidentId           String?
+  incident             EmergencyIncident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  emergencyType        String             @default("PANIC_SOS")
+  lat                  Float
+  lng                  Float
+  accuracy             Float              @default(15.0)
+  timestamp            DateTime           @default(now())
+  message              String
+  internetStatus       String             @default("OFFLINE")
+  encryptedPayloadHash String
+  hopCount             Int                @default(1)
+  relayPath            String[]           @default([])
+  targetRecipient      String             @default("TELANGANA_112_AND_GUARDIANS")
+  delivered            Boolean            @default(false)
+  deliveredAt          DateTime?
+  gatewayNodeId        String?
+  createdAt            DateTime           @default(now())
+}
+
+model RelayDevice {
+  id              String       @id @default(uuid())
+  name            String
+  macAddress      String?
+  distanceMeters  Float        @default(100)
+  internetStatus  String       @default("ONLINE")
+  batteryPercent  Int          @default(90)
+  relayStatus     String       @default("ACTIVE")
+  lastSeen        DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+
+  events          RelayEvent[]
+}
+
+model RelayEvent {
+  id            String             @id @default(uuid())
+  incidentId    String?
+  incident      EmergencyIncident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  deviceId      String?
+  device        RelayDevice?       @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  eventType     String             @default("RELAY_SEARCH_STARTED")
+  message       String
+  nodeName      String?
+  timestamp     DateTime           @default(now())
+  createdAt     DateTime           @default(now())
+}
+
+model SafetyNotification {
+  id         String             @id @default(uuid())
+  userId     String?
+  user       User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incidentId String?
+  incident   EmergencyIncident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  title      String
+  message    String
+  timestamp  DateTime           @default(now())
+  type       String             @default("emergency")
+  read       Boolean            @default(false)
+  createdAt  DateTime           @default(now())
+}
